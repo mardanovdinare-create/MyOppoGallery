@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>OPPO Photos</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{background:#fff;color:#111;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  header{padding:16px 18px 10px;font-size:24px;font-weight:700;background:#fff;display:flex;justify-content:space-between;align-items:center}
+  main{flex:1;overflow-y:auto;padding-bottom:70px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+  .grid img{width:100%;aspect-ratio:1;object-fit:cover;background:#f2f3f5}
+  .albums{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:12px}
+  .card{background:#f6f7f9;border-radius:16px;padding:8px}
+  .card img{width:100%;height:130px;object-fit:cover;border-radius:12px}
+  .card h4{margin:6px 4px 2px;font-size:15px}
+  .card p{margin:0 4px;font-size:12px;color:#777}
+  nav{position:fixed;bottom:0;left:0;right:0;height:62px;background:#fff;border-top:1px solid #eee;display:flex}
+  nav button{flex:1;border:none;background:none;font-size:12px;color:#666;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+  nav button.active{color:#1b873f;font-weight:600}
+  .pill{padding:4px 16px;border-radius:20px}
+  nav button.active .pill{background:#e8f5e9}
+  .safe-box{display:flex;flex-direction:column;align-items:center;justify-content:center;height:75vh;padding:24px;text-align:center}
+  .safe-box input{margin:16px 0;padding:12px;font-size:20px;text-align:center;letter-spacing:6px;width:180px;border:1px solid #ccc;border-radius:12px}
+  .btn{background:#1b873f;color:#fff;border:none;padding:12px 28px;border-radius:24px;font-size:15px;font-weight:600}
+  #viewer{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:99}
+  #viewer .top{display:flex;justify-content:space-between;padding:14px;color:#fff}
+  #viewer img{flex:1;width:100%;object-fit:contain}
+  .act{background:rgba(255,255,255,.15);color:#fff;border:none;padding:8px 14px;border-radius:16px;margin-left:8px}
+  .empty{text-align:center;color:#777;padding:60px 20px;font-size:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<header><span id="title">Фото</span></header>
+<main id="content"></main>
+<nav>
+  <button class="active" onclick="setTab(0,this)"><span class="pill">🖼️</span>Фото</button>
+  <button onclick="setTab(1,this)"><span class="pill">📁</span>Альбомы</button>
+  <button onclick="setTab(2,this)"><span class="pill">🔒</span>Сейф</button>
+</nav>
+<div id="viewer">
+  <div class="top">
+    <button class="act" onclick="closeView()">← Назад</button>
+    <div>
+      <button class="act" id="safeBtn" onclick="toSafe()">🔒 В сейф</button>
+      <button class="act" onclick="delPhoto()">🗑️</button>
+    </div>
+  </div>
+  <img id="vImg">
+</div>
+<script type="module">
+  import { Filesystem, Directory } from 'https://esm.sh';
+  let tab = 0, unlocked = false, photos = [], cur = null;
+  const exts = ['.jpg','.jpeg','.png','.webp'];
+  const dirs = ['DCIM/Camera','DCIM/Screenshots','Pictures','Download'];
+
+  async function scan() {
+    try {
+      await Filesystem.requestPermissions();
+      let list = [];
+      for (const d of dirs) {
+        try {
+          const res = await Filesystem.readdir({ path: d, directory: Directory.ExternalStorage });
+          for (const f of res.files) {
+            if (exts.some(e => f.name.toLowerCase().endsWith(e))) {
+              const uri = await Filesystem.getUri({ path: d + '/' + f.name, directory: Directory.ExternalStorage });
+              list.push({ name: f.name, path: d + '/' + f.name, folder: d.split('/').pop(), src: window.Capacitor.convertFileSrc(uri.uri) });
+            }
+          }
+        } catch(e){}
+      }
+      photos = list;
+    } catch(e){}
+    render();
+  }
+
+  window.setTab = (t, el) => {
+    tab = t; if (t !== 2) unlocked = false;
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('title').innerText = ['Фото','Альбомы','Личный сейф'][t];
+    render();
+  };
+
+  window.openView = (p, inSafe=false) => {
+    cur = { ...p, inSafe };
+    document.getElementById('vImg').src = p.src;
+    document.getElementById('safeBtn').style.display = inSafe ? 'none' : 'inline-block';
+    document.getElementById('viewer').style.display = 'flex';
+  };
+  window.closeView = () => document.getElementById('viewer').style.display = 'none';
+
+  window.toSafe = async () => {
+    try {
+      await Filesystem.mkdir({ path: '.MyOppoVault', directory: Directory.ExternalStorage, recursive: true }).catch(()=>{});
+      await Filesystem.rename({ from: cur.path, to: '.MyOppoVault/' + cur.name, directory: Directory.ExternalStorage, toDirectory: Directory.ExternalStorage });
+      closeView(); scan();
+    } catch(e){ alert('Разрешите доступ к файлам в настройках телефона'); }
+  };
+
+  window.delPhoto = async () => {
+    try {
+      await Filesystem.deleteFile({ path: cur.path, directory: Directory.ExternalStorage });
+      closeView(); scan();
+    } catch(e){}
+  };
+
+  async function render() {
+    const box = document.getElementById('content');
+    if (tab === 0) {
+      if (!photos.length) { box.innerHTML = '<div class="empty">Фото не найдены.<br>Выдайте разрешение «Доступ к фото и файлам» в настройках Realme.</div>'; return; }
+      box.innerHTML = '<div class="grid">' + photos.map((p,i) => `<img src="${p.src}" onclick='openView(${JSON.stringify(p)})'>`).join('') + '</div>';
+    } else if (tab === 1) {
+      const map = {};
+      photos.forEach(p => (map[p.folder] = map[p.folder] || []).push(p));
+      box.innerHTML = '<div class="albums">' + Object.entries(map).map(([k,v]) => `<div class="card"><img src="${v[0].src}"><h4>${k}</h4><p>${v.length} фото</p></div>`).join('') + '</div>';
+    } else {
+      const saved = localStorage.getItem('vault_pin');
+      if (!unlocked) {
+        box.innerHTML = `<div class="safe-box"><div style="font-size:48px">🔒</div><h3>Личный сейф</h3><p style="color:#777;font-size:13px;margin-top:6px">${saved?'Введите ПИН-код':'Придумайте 4-значный ПИН'}</p><input id="pinIn" type="password" maxlength="4" inputmode="numeric"><button class="btn" onclick="checkPin()">${saved?'Открыть':'Сохранить и войти'}</button></div>`;
+        return;
+      }
+      try {
+        const res = await Filesystem.readdir({ path: '.MyOppoVault', directory: Directory.ExternalStorage });
+        const items = [];
+        for (const f of res.files) {
+          const uri = await Filesystem.getUri({ path: '.MyOppoVault/' + f.name, directory: Directory.ExternalStorage });
+          items.push({ name: f.name, path: '.MyOppoVault/' + f.name, src: window.Capacitor.convertFileSrc(uri.uri) });
+        }
+        box.innerHTML = items.length ? '<div class="grid">' + items.map(p => `<img src="${p.src}" onclick='openView(${JSON.stringify(p)},true)'>`).join('') + '</div>' : '<div class="empty">В сейфе пока пусто.<br>Откройте фото и нажмите «В сейф».</div>';
+      } catch(e) { box.innerHTML = '<div class="empty">В сейфе пока пусто</div>'; }
+    }
+  }
+
+  window.checkPin = () => {
+    const v = document.getElementById('pinIn').value;
+    if (v.length < 4) return;
+    const saved = localStorage.getItem('vault_pin');
+    if (!saved) { localStorage.setItem('vault_pin', v); unlocked = true; render(); }
+    else if (v === saved) { unlocked = true; render(); }
+    else alert('Неверный ПИН-код');
+  };
+
+  scan();
+</script>
+</body>
+</html>
