@@ -16,6 +16,8 @@ jobs:
           rm -rf www/.github
           npm install
           npx cap init "OPPO Photos" "com.my.oppophotos" --web-dir www
+        npm install @capacitor/filesystem
+
           npx cap add android
           sed -i 's/<application/<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/><application/' android/app/src/main/AndroidManifest.xml
           cd android && chmod +x gradlew && ./gradlew assembleDebug
