@@ -49,23 +49,25 @@
   </div>
   <img id="vImg">
 </div>
-<script type="module">
-  import { Filesystem, Directory } from 'https://esm.sh';
-  let tab = 0, unlocked = false, photos = [], cur = null;
+<script>
+  const FS = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins.Filesystem : null;
+  let tab = 0, unlocked = false, photos = [], cur = null, curFolder = null;
   const exts = ['.jpg','.jpeg','.png','.webp'];
   const dirs = ['DCIM/Camera','DCIM/Screenshots','Pictures','Download'];
 
   async function scan() {
+    if (!FS) { render(); return; }
     try {
-      await Filesystem.requestPermissions();
+      await FS.requestPermissions();
       let list = [];
       for (const d of dirs) {
         try {
-          const res = await Filesystem.readdir({ path: d, directory: Directory.ExternalStorage });
+          const res = await FS.readdir({ path: d, directory: 'EXTERNAL_STORAGE' });
           for (const f of res.files) {
-            if (exts.some(e => f.name.toLowerCase().endsWith(e))) {
-              const uri = await Filesystem.getUri({ path: d + '/' + f.name, directory: Directory.ExternalStorage });
-              list.push({ name: f.name, path: d + '/' + f.name, folder: d.split('/').pop(), src: window.Capacitor.convertFileSrc(uri.uri) });
+            const name = typeof f === 'string' ? f : f.name;
+            if (exts.some(e => name.toLowerCase().endsWith(e))) {
+              const uri = await FS.getUri({ path: d + '/' + name, directory: 'EXTERNAL_STORAGE' });
+              list.push({ name: name, path: d + '/' + name, folder: d.split('/').pop(), src: window.Capacitor.convertFileSrc(uri.uri) });
             }
           }
         } catch(e){}
@@ -75,72 +77,96 @@
     render();
   }
 
-  window.setTab = (t, el) => {
-    tab = t; if (t !== 2) unlocked = false;
+  function setTab(t, el) {
+    tab = t; curFolder = null;
+    if (t !== 2) unlocked = false;
     document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
     el.classList.add('active');
     document.getElementById('title').innerText = ['Фото','Альбомы','Личный сейф'][t];
     render();
-  };
+  }
 
-  window.openView = (p, inSafe=false) => {
-    cur = { ...p, inSafe };
-    document.getElementById('vImg').src = p.src;
+  function openAlbum(fld) {
+    curFolder = fld;
+    document.getElementById('title').innerHTML = `<span onclick="curFolder=null;document.getElementById('title').innerText='Альбомы';render()">← ${fld}</span>`;
+    render();
+  }
+
+  function openView(idx, inSafe=false) {
+    cur = { ...window._curList[idx], inSafe };
+    document.getElementById('vImg').src = cur.src;
     document.getElementById('safeBtn').style.display = inSafe ? 'none' : 'inline-block';
     document.getElementById('viewer').style.display = 'flex';
-  };
-  window.closeView = () => document.getElementById('viewer').style.display = 'none';
+  }
+  function closeView() { document.getElementById('viewer').style.display = 'none'; }
 
-  window.toSafe = async () => {
+  async function toSafe() {
+    if (!FS || !cur) return;
     try {
-      await Filesystem.mkdir({ path: '.MyOppoVault', directory: Directory.ExternalStorage, recursive: true }).catch(()=>{});
-      await Filesystem.rename({ from: cur.path, to: '.MyOppoVault/' + cur.name, directory: Directory.ExternalStorage, toDirectory: Directory.ExternalStorage });
+      await FS.mkdir({ path: '.MyOppoVault', directory: 'EXTERNAL_STORAGE', recursive: true }).catch(()=>{});
+      await FS.rename({ from: cur.path, to: '.MyOppoVault/' + cur.name, directory: 'EXTERNAL_STORAGE', toDirectory: 'EXTERNAL_STORAGE' });
       closeView(); scan();
     } catch(e){ alert('Разрешите доступ к файлам в настройках телефона'); }
-  };
+  }
 
-  window.delPhoto = async () => {
+  async function delPhoto() {
+    if (!FS || !cur) return;
     try {
-      await Filesystem.deleteFile({ path: cur.path, directory: Directory.ExternalStorage });
+      await FS.deleteFile({ path: cur.path, directory: 'EXTERNAL_STORAGE' });
       closeView(); scan();
     } catch(e){}
-  };
+  }
 
   async function render() {
     const box = document.getElementById('content');
     if (tab === 0) {
-      if (!photos.length) { box.innerHTML = '<div class="empty">Фото не найдены.<br>Выдайте разрешение «Доступ к фото и файлам» в настройках Realme.</div>'; return; }
-      box.innerHTML = '<div class="grid">' + photos.map((p,i) => `<img src="${p.src}" onclick='openView(${JSON.stringify(p)})'>`).join('') + '</div>';
+      window._curList = photos;
+      if (!photos.length) {
+        box.innerHTML = '<div class="empty">Фото не найдены.<br><br>Откройте Настройки Realme -> Приложения -> OPPO Photos -> Разрешения -> Файлы и медиа -> Разрешить.<br><br><button class="btn" onclick="scan()">Обновить</button></div>';
+        return;
+      }
+      box.innerHTML = '<div class="grid">' + photos.map((p,i) => `<img src="${p.src}" onclick="openView(${i},false)">`).join('') + '</div>';
     } else if (tab === 1) {
+      if (curFolder) {
+        const list = photos.filter(p => p.folder === curFolder);
+        window._curList = list;
+        box.innerHTML = '<div class="grid">' + list.map((p,i) => `<img src="${p.src}" onclick="openView(${i},false)">`).join('') + '</div>';
+        return;
+      }
       const map = {};
       photos.forEach(p => (map[p.folder] = map[p.folder] || []).push(p));
-      box.innerHTML = '<div class="albums">' + Object.entries(map).map(([k,v]) => `<div class="card"><img src="${v[0].src}"><h4>${k}</h4><p>${v.length} фото</p></div>`).join('') + '</div>';
+      const keys = Object.keys(map);
+      if (!keys.length) { box.innerHTML = '<div class="empty">Альбомов пока нет</div>'; return; }
+      box.innerHTML = '<div class="albums">' + keys.map(k => `<div class="card" onclick="openAlbum('${k}')"><img src="${map[k][0].src}"><h4>${k}</h4><p>${map[k].length} фото</p></div>`).join('') + '</div>';
     } else {
       const saved = localStorage.getItem('vault_pin');
       if (!unlocked) {
         box.innerHTML = `<div class="safe-box"><div style="font-size:48px">🔒</div><h3>Личный сейф</h3><p style="color:#777;font-size:13px;margin-top:6px">${saved?'Введите ПИН-код':'Придумайте 4-значный ПИН'}</p><input id="pinIn" type="password" maxlength="4" inputmode="numeric"><button class="btn" onclick="checkPin()">${saved?'Открыть':'Сохранить и войти'}</button></div>`;
         return;
       }
+      if (!FS) return;
       try {
-        const res = await Filesystem.readdir({ path: '.MyOppoVault', directory: Directory.ExternalStorage });
+        const res = await FS.readdir({ path: '.MyOppoVault', directory: 'EXTERNAL_STORAGE' });
         const items = [];
         for (const f of res.files) {
-          const uri = await Filesystem.getUri({ path: '.MyOppoVault/' + f.name, directory: Directory.ExternalStorage });
-          items.push({ name: f.name, path: '.MyOppoVault/' + f.name, src: window.Capacitor.convertFileSrc(uri.uri) });
+          const name = typeof f === 'string' ? f : f.name;
+          const uri = await FS.getUri({ path: '.MyOppoVault/' + name, directory: 'EXTERNAL_STORAGE' });
+          items.push({ name: name, path: '.MyOppoVault/' + name, src: window.Capacitor.convertFileSrc(uri.uri) });
         }
-        box.innerHTML = items.length ? '<div class="grid">' + items.map(p => `<img src="${p.src}" onclick='openView(${JSON.stringify(p)},true)'>`).join('') + '</div>' : '<div class="empty">В сейфе пока пусто.<br>Откройте фото и нажмите «В сейф».</div>';
+        window._curList = items;
+        box.innerHTML = items.length ? '<div class="grid">' + items.map((p,i) => `<img src="${p.src}" onclick="openView(${i},true)">`).join('') + '</div>' : '<div class="empty">В сейфе пока пусто.<br>Откройте фото и нажмите «В сейф».</div>';
       } catch(e) { box.innerHTML = '<div class="empty">В сейфе пока пусто</div>'; }
     }
   }
 
-  window.checkPin = () => {
+  function checkPin() {
     const v = document.getElementById('pinIn').value;
     if (v.length < 4) return;
     const saved = localStorage.getItem('vault_pin');
     if (!saved) { localStorage.setItem('vault_pin', v); unlocked = true; render(); }
     else if (v === saved) { unlocked = true; render(); }
     else alert('Неверный ПИН-код');
-  };
+  }
 
   scan();
 </script>
