@@ -1,6 +1,6 @@
 {
   "name": "oppo-photos",
-  "version": "1.0.0",
+  "version": "2.0.1",
   "dependencies": {
     "@capacitor/android": "^6.1.0",
     "@capacitor/cli": "^6.1.0",
