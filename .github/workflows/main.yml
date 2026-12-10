@@ -16,10 +16,9 @@ jobs:
           rm -rf www/.github
           npm install
           npx cap init "OPPO Photos" "com.my.oppophotos" --web-dir www
-        npm install @capacitor/filesystem
-
           npx cap add android
           sed -i 's/<application/<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/><application/' android/app/src/main/AndroidManifest.xml
+          curl -sL "https://wikimedia.org" -o android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
