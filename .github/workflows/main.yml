@@ -41,6 +41,13 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync
 
+      - name: Установить иконку
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            mkdir -p android/app/src/main/res/mipmap-$d
+            cp ic_launcher.png android/app/src/main/res/mipmap-$d/ic_launcher.png
+          done
+
       - name: Поднять versionCode
         run: |
           VC=${{ github.run_number }}
