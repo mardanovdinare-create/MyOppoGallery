@@ -33,12 +33,30 @@ jobs:
           fi
 
       - name: Собрать веб-часть
-        run: npm run build
+        run: |
+          if grep -q '"build"' package.json; then
+            npm run build
+          else
+            echo "build не найден — пропускаем"
+          fi
+          if [ -d dist ] && [ ! -d www ]; then
+            cp -r dist www
+          fi
+          if [ ! -d www ]; then
+            mkdir -p www
+            cp index.html www/ 2>/dev/null || true
+          fi
+          ls -R www
 
-      - name: Add Android Platform
-        run: npx cap add android
+      - name: Добавить платформу Android
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          else
+            echo "папка android уже есть"
+          fi
 
-      - name: Sync Capacitor
+      - name: Синхронизировать
         run: npx cap sync
 
       - name: Установить иконку
