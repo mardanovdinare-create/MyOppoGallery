@@ -1,109 +1,101 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Галерея OPPO Style</title>
-    <style>
-        body {
-            margin: 0;
-            padding: 0;
-            background-color: #f5f5f5; /* Цвет фона как в светлых темах Android */
-            font-family: sans-serif;
-            padding-top: 20px;
-        }
-
-        h1 {
-            text-align: center;
-            color: #333;
-            margin-bottom: 20px;
-        }
-
-        /* Сетка как в OPPO Photos */
-        .gallery-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); /* Авто-подстройка под экран */
-            gap: 10px;
-            padding: 10px;
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-
-        /* Карточка картинки */
-        .photo-card {
-            aspect-ratio: 1 / 1; /* Квадратные фото, как в галереях */
-            background-color: #ddd;
-            border-radius: 12px; /* Скругление как в OPPO */
-            overflow: hidden;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.2); /* Лёгкая тень */
-            transition: transform 0.2s, box-shadow 0.2s;
-            cursor: pointer;
-            position: relative;
-        }
-
-        .photo-card:hover {
-            transform: scale(1.05);
-            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
-        }
-
-        .photo-card img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover; /* Картинка заполняет квадрат, не сплющиваясь */
-            display: block;
-        }
-
-        .photo-card span {
-            position: absolute;
-            bottom: 5px;
-            left: 5px;
-            color: white;
-            text-shadow: 0 1px 2px black;
-            font-size: 10px;
-            background: rgba(0, 0, 0, 0.5);
-            padding: 2px 4px;
-            border-radius: 4px;
-            pointer-events: none;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body {
+    margin: 0;
+    padding: 16px 16px 80px 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: #ffffff;
+    color: #111111;
+  }
+  h1 {
+    font-size: 28px;
+    font-weight: 700;
+    margin: 12px 0 20px 4px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .card {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: 16px;
+    overflow: hidden;
+    background-color: #f2f3f5;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .badge {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 8px;
+  }
+  .bottom-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 64px;
+    background: #1c1c1e;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    color: #ffffff;
+    font-size: 12px;
+  }
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    opacity: 0.85;
+  }
+</style>
 </head>
 <body>
 
-    <h1>Мои разрисовки</h1>
+  <h1>Мои разрисовки</h1>
 
-    <div class="gallery-grid" id="gallery">
-        <!-- Сюда JavaScript автоматически добавит картинки -->
+  <div class="grid">
+    <div class="card">
+      <img src="risunok1.png" alt="Разрисовка 1">
+      <span class="badge">risunok1.png</span>
     </div>
+    <div class="card">
+      <img src="risunok2.jpg" alt="Разрисовка 2">
+      <span class="badge">risunok2.jpg</span>
+    </div>
+    <div class="card">
+      <img src="coloring_page.png" alt="Разрисовка 3">
+      <span class="badge">coloring_page.png</span>
+    </div>
+    <div class="card">
+      <img src="razrisovka.jpg" alt="Разрисовка 4">
+      <span class="badge">razrisovka.jpg</span>
+    </div>
+  </div>
 
-    <script>
-        // Список файлов, которые мы хотим показать. 
-        // ВАЖНО: Сюда нужно вписать имена твоих файлов из папки www.
-        // Если у тебя много файлов, проще всего скопировать их имена сюда через запятую.
-        const images = [
-            "risunok1.png",
-            "risunok2.jpg",
-            "coloring_page.png",
-            "razrisovka.jpg"
-            // Добавь сюда все свои файлы, разделяя их запятой и обязательно в кавычках!
-        ];
+  <div class="bottom-bar">
+    <div class="tab"><span>🖼️</span><span>Фото</span></div>
+    <div class="tab"><span>📁</span><span>Альбомы</span></div>
+    <div class="tab"><span>🎨</span><span>Раскрасить</span></div>
+  </div>
 
-        const galleryContainer = document.getElementById('gallery');
-
-        images.forEach(imgName => {
-            const card = document.createElement('div');
-            card.className = 'photo-card';
-            
-            const img = document.createElement('img');
-            img.src = imgName;
-            img.alt = "Разрисовка";
-            
-            const span = document.createElement('span');
-            span.textContent = imgName; // Показываем имя файла внизу
-
-            card.appendChild(img);
-            card.appendChild(span);
-            galleryContainer.appendChild(card);
-        });
-    </script>
 </body>
 </html>
