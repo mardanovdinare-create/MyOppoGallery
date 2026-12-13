@@ -2,19 +2,31 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
     margin: 0;
-    padding: 16px 16px 80px 16px;
+    padding: 16px 16px 85px 16px;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background-color: #ffffff;
     color: #111111;
   }
-  h1 {
-    font-size: 28px;
-    font-weight: 700;
-    margin: 12px 0 20px 4px;
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 8px 0 20px 0;
+  }
+  h1 { font-size: 28px; font-weight: 700; margin: 0; }
+  .add-btn {
+    background: #111111;
+    color: #ffffff;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 600;
   }
   .grid {
     display: grid;
@@ -27,7 +39,6 @@
     border-radius: 16px;
     overflow: hidden;
     background-color: #f2f3f5;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
   }
   .card img {
     width: 100%;
@@ -35,67 +46,238 @@
     object-fit: cover;
     display: block;
   }
-  .badge {
-    position: absolute;
-    bottom: 8px;
-    left: 8px;
-    background: rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(4px);
-    color: #fff;
-    font-size: 11px;
-    padding: 4px 8px;
-    border-radius: 8px;
+  .empty-state {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 60px 20px;
+    color: #888888;
+    font-size: 15px;
   }
+  /* Нижняя панель */
   .bottom-bar {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 64px;
+    bottom: 0; left: 0; right: 0;
+    height: 68px;
     background: #1c1c1e;
     display: flex;
     justify-content: space-around;
     align-items: center;
-    color: #ffffff;
+    color: #8e8e93;
     font-size: 12px;
+    z-index: 10;
   }
   .tab {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    opacity: 0.85;
+    padding: 8px 16px;
+  }
+  .tab.active { color: #ffffff; font-weight: 600; }
+
+  /* Экран просмотра и рисования */
+  .viewer {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #000000;
+    z-index: 20;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .viewer-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px;
+    color: #ffffff;
+  }
+  .viewer-btn {
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+  }
+  .canvas-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  canvas {
+    max-width: 100%;
+    max-height: 100%;
+    touch-action: none;
+  }
+  .tools {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 14px;
+    background: #1c1c1e;
+    color: #fff;
+  }
+  .color-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid #fff;
   }
 </style>
 </head>
 <body>
 
-  <h1>Мои разрисовки</h1>
+  <div class="header">
+    <h1 id="pageTitle">Фото</h1>
+    <button class="add-btn" onclick="document.getElementById('fileInput').click()">+ Добавить фото</button>
+    <input type="file" id="fileInput" accept="image/*" multiple hidden onchange="loadPhotos(event)">
+  </div>
 
-  <div class="grid">
-    <div class="card">
-      <img src="risunok1.png" alt="Разрисовка 1">
-      <span class="badge">risunok1.png</span>
-    </div>
-    <div class="card">
-      <img src="risunok2.jpg" alt="Разрисовка 2">
-      <span class="badge">risunok2.jpg</span>
-    </div>
-    <div class="card">
-      <img src="coloring_page.png" alt="Разрисовка 3">
-      <span class="badge">coloring_page.png</span>
-    </div>
-    <div class="card">
-      <img src="razrisovka.jpg" alt="Разрисовка 4">
-      <span class="badge">razrisovka.jpg</span>
+  <div class="grid" id="galleryGrid">
+    <div class="empty-state" id="emptyMsg">
+      Нажмите «+ Добавить фото», чтобы загрузить снимки с телефона и рисовать на них
     </div>
   </div>
 
+  <!-- Нижняя панель -->
   <div class="bottom-bar">
-    <div class="tab"><span>🖼️</span><span>Фото</span></div>
-    <div class="tab"><span>📁</span><span>Альбомы</span></div>
-    <div class="tab"><span>🎨</span><span>Раскрасить</span></div>
+    <div class="tab active" onclick="switchTab(this, 'Фото')"><span>🖼️</span><span>Фото</span></div>
+    <div class="tab" onclick="switchTab(this, 'Альбомы')"><span>📁</span><span>Альбомы</span></div>
+    <div class="tab" onclick="openLastToDraw()"><span>🎨</span><span>Раскрасить</span></div>
   </div>
 
+  <!-- Редактор и просмотр фото -->
+  <div class="viewer" id="viewer">
+    <div class="viewer-top">
+      <button class="viewer-btn" onclick="closeViewer()">← Назад</button>
+      <button class="viewer-btn" onclick="saveDrawing()">💾 Сохранить</button>
+      <button class="viewer-btn" onclick="sharePhoto()">📤 Поделиться</button>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="drawCanvas"></canvas>
+    </div>
+    <div class="tools">
+      <div class="color-dot" style="background:#ff3b30" onclick="brushColor='#ff3b30'"></div>
+      <div class="color-dot" style="background:#ffcc00" onclick="brushColor='#ffcc00'"></div>
+      <div class="color-dot" style="background:#34c759" onclick="brushColor='#34c759'"></div>
+      <div class="color-dot" style="background:#007aff" onclick="brushColor='#007aff'"></div>
+      <div class="color-dot" style="background:#ffffff" onclick="brushColor='#ffffff'"></div>
+      <button class="viewer-btn" onclick="resetCanvas()">Сбросить</button>
+    </div>
+  </div>
+
+<script>
+  let photos = [];
+  let currentIndex = -1;
+  let brushColor = '#ff3b30';
+  let drawing = false;
+  const canvas = document.getElementById('drawCanvas');
+  const ctx = canvas.getContext('2d');
+  let baseImage = new Image();
+
+  function loadPhotos(event) {
+    const files = event.target.files;
+    for (let file of files) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        photos.push(e.target.result);
+        renderGrid();
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  function renderGrid() {
+    const grid = document.getElementById('galleryGrid');
+    grid.innerHTML = '';
+    if (photos.length === 0) {
+      grid.innerHTML = '<div class="empty-state">Нажмите «+ Добавить фото», чтобы загрузить снимки</div>';
+      return;
+    }
+    photos.forEach((src, index) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `<img src="${src}">`;
+      card.onclick = () => openViewer(index);
+      grid.appendChild(card);
+    });
+  }
+
+  function switchTab(el, title) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('pageTitle').innerText = title;
+    function sharePhoto() {
+    const dataUrl = canvas.toDataURL('image/png');
+    if (window.AndroidBridge && window.AndroidBridge.shareImage) {
+      window.AndroidBridge.shareImage(dataUrl);
+    } else {
+      alert('Мост для отправки в Android не подключён');
+    }
+  }
+
+
+  
+    baseImage.onload = function() {
+      canvas.width = baseImage.width;
+      canvas.height = baseImage.height;
+      ctx.drawImage(baseImage, 0, 0);
+    };
+    baseImage.src = photos[index];
+  }
+
+  function resetCanvas() {
+    ctx.drawImage(baseImage, 0, 0);
+  }
+
+  function closeViewer() {
+    document.getElementById('viewer').style.display = 'none';
+  }
+
+  function saveDrawing() {
+    photos[currentIndex] = canvas.toDataURL('image/png');
+    renderGrid();
+    alert('Рисунок сохранён в галерее!');
+  }
+
+  async function sharePhoto() {
+    canvas.toBlob(async (blob) => {
+      const file = new File([blob], 'photo.png', { type: 'image/png' });
+      if (navigator.share && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Моё фото' });
+      } else {
+        const link = document.createElement('a');
+        link.download = 'edited_photo.png';
+        link.href = canvas.toDataURL();
+        link.click();
+      }
+    });
+  }
+
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const touch = e.touches ? e.touches[0] : e;
+    return {
+      x: (touch.clientX - rect.left) * (canvas.width / rect.width),
+      y: (touch.clientY - rect.top) * (canvas.height / rect.height)
+    };
+  }
+
+  canvas.addEventListener('touchstart', (e) => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+  canvas.addEventListener('touchmove', (e) => {
+    if (!drawing) return;
+    e.preventDefault();
+    const p = getPos(e);
+    ctx.strokeStyle = brushColor;
+    ctx.lineWidth = Math.max(5, canvas.width / 80);
+    ctx.lineCap = 'round';
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  });
+  canvas.addEventListener('touchend', () => { drawing = false; });
+</script>
 </body>
 </html>
