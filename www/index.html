@@ -24,7 +24,7 @@
     body {
       background-color: var(--bg-color);
       color: var(--text-main);
-      padding-bottom: 80px;
+      padding-bottom: 85px;
       overflow-x: hidden;
     }
 
@@ -66,7 +66,7 @@
     .tab-screen { display: none; }
     .tab-screen.active { display: block; }
 
-    /* Сетка альбомов и фото (исправлено растягивание!) */
+    /* Сетка альбомов и фото */
     .section-title {
       font-size: 16px;
       font-weight: 600;
@@ -90,7 +90,7 @@
     .album-card {
       display: flex;
       flex-direction: column;
-      min-width: 0; /* Защита от растягивания длинными именами */
+      min-width: 0;
       cursor: pointer;
     }
 
@@ -113,6 +113,7 @@
       overflow: hidden;
       background: var(--surface-color);
       position: relative;
+      cursor: pointer;
     }
 
     .album-cover img, .photo-tile img {
@@ -155,7 +156,7 @@
       z-index: 20;
     }
 
-    /* Экран РЕДАКТОРА в стиле OPPO (темный) */
+    /* Экран РЕДАКТОРА в стиле OPPO */
     #screen-editor {
       position: fixed;
       inset: 0;
@@ -219,6 +220,7 @@
       margin-bottom: 14px;
       min-height: 36px;
       align-items: center;
+      flex-wrap: wrap;
     }
 
     .chip {
@@ -228,8 +230,8 @@
       padding: 6px 12px;
       border-radius: 14px;
       font-size: 12px;
+      cursor: pointer;
     }
-    .chip.active { background: var(--accent-blue); color: #fff; }
 
     input[type="range"] { width: 80%; accent-color: var(--accent-blue); }
 
@@ -247,6 +249,7 @@
       border: none;
       color: #aaa;
       font-size: 11px;
+      cursor: pointer;
     }
     .tool-btn.active { color: #fff; }
     .tool-circle {
@@ -257,6 +260,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      font-size: 16px;
     }
     .tool-btn.active .tool-circle { background: var(--accent-blue); }
 
@@ -321,20 +325,20 @@
         <span class="album-count" id="all-count">0</span>
       </div>
 
-      <div class="album-card" onclick="alert('Папка Камера: добавляйте снимки кнопкой +')">
+      <div class="album-card" onclick="document.getElementById('file-input').click()">
         <div class="album-cover">
           <svg width="28" height="28" fill="none" stroke="#aaa" stroke-width="1.5" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         </div>
-        <span class="album-name">Камера</span>
-        <span class="album-count">0</span>
+        <span class="album-name">Добавить</span>
+        <span class="album-count">+ фото</span>
       </div>
 
-      <div class="album-card" onclick="filterFavorites()">
+      <div class="album-card" onclick="openEditorWithLast()">
         <div class="album-cover">
-          <svg width="28" height="28" fill="none" stroke="#aaa" stroke-width="1.5" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <svg width="28" height="28" fill="none" stroke="#aaa" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         </div>
-        <span class="album-name">Избранное</span>
-        <span class="album-count" id="fav-count">0</span>
+        <span class="album-name">Правка</span>
+        <span class="album-count">Редактор</span>
       </div>
     </div>
 
@@ -381,3 +385,4 @@
   </div>
 
   <!-- Скрытый input и кнопка "+" -->
+  <input type="file" id="file-input" accept="image/*" multiple hidden>
