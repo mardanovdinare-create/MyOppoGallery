@@ -482,4 +482,102 @@ fun PhotoEditorScreen(
                                     currentPoints = emptyList()
                                 }
                             }
+                        )
+                    }
+            ) {
+                (strokes + listOf(StrokeLine(currentPoints, android.graphics.Color.RED))).forEach { line ->
+                    for (i in 0 until line.points.size - 1) {
+                        drawLine(
+                            color = Color(line.color),
+                            start = line.points[i],
+                            end = line.points[i + 1],
+                            strokeWidth = 10f
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun loadDevicePhotos(context: Context): List<PhotoItem> {
+    val result = mutableListOf<PhotoItem>()
+    val projection = arrayOf(
+        MediaStore.Images.Media._ID,
+        MediaStore.Images.Media.DISPLAY_NAME,
+        MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+        MediaStore.Images.Media.SIZE
+    )
+    val selection = "${MediaStore.Images.Media.SIZE} > 15360"
+    val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
+
+    context.contentResolver.query(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        projection,
+        selection,
+        null,
+        sortOrder
+    )?.use { cursor ->
+        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+        val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+        val folderCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(idCol)
+            val name = cursor.getString(nameCol) ?: "Фото"
+            val folder = cursor.getString(folderCol) ?: "Прочее"
+            if (folder.startsWith("drawable", ignoreCase = true)) continue
+            val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+            result.add(PhotoItem(uri, name, folder))
+        }
+    }
+    return result
+}
+
+fun sharePhoto(context: Context, uri: Uri) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/*"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Поделиться фото"))
+}
+
+fun saveBitmapToGallery(context: Context, uri: Uri, rotation: Float, brightness: Float, isGrayscale: Boolean) {
+    try {
+        val stream = context.contentResolver.openInputStream(uri) ?: return
+        val original = BitmapFactory.decodeStream(stream) ?: return
+        stream.close()
+
+        val matrix = android.graphics.Matrix().apply { postRotate(rotation) }
+        val rotated = Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true)
+
+        val result = Bitmap.createBitmap(rotated.width, rotated.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(result)
+        val paint = android.graphics.Paint()
+        val cm = android.graphics.ColorMatrix().apply {
+            if (isGrayscale) setSaturation(0f)
+            val arr = array
+            arr[4] = brightness
+            arr[9] = brightness
+            arr[14] = brightness
+        }
+        paint.colorFilter = android.graphics.ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(rotated, 0f, 0f, paint)
+
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Edited_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/MyOppoGallery")
+            }
+        }
+        val outUri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return
+        context.contentResolver.openOutputStream(outUri)?.use { out ->
+            result.compress(Bitmap.CompressFormat.JPEG, 95, out)
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+}
 
