@@ -386,3 +386,175 @@
 
   <!-- Скрытый input и кнопка "+" -->
   <input type="file" id="file-input" accept="image/*" multiple hidden>
+<script>
+  let photosList = [];
+  let currentEditImg = null;
+  let rotationAngle = 0;
+  let brightnessVal = 100;
+  let currentFilter = 'none';
+  let isDrawing = false;
+  let activeTool = '';
+
+  const canvas = document.getElementById('editor-canvas');
+  const ctx = canvas ? canvas.getContext('2d') : null;
+
+  // 1. Переключение вкладок (Фото, Альбомы, Редактор)
+  function switchTab(tabName) {
+    document.querySelectorAll('.tab-screen').forEach(el => {
+      el.style.display = 'none';
+      el.classList.remove('active');
+    });
+    const target = document.getElementById('screen-' + tabName);
+    if (target) {
+      target.style.display = 'block';
+      target.classList.add('active');
+    }
+  }
+
+  // 2. Загрузка новых фото через кнопку "Добавить (+ фото)"
+  const fileInput = document.getElementById('file-input');
+  if (fileInput) {
+    fileInput.addEventListener('change', function(e) {
+      const files = Array.from(e.target.files);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+          photosList.unshift(ev.target.result);
+          renderGallery();
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+  }
+
+  // 3. Отрисовка галереи и обновление счётчика
+  function renderGallery() {
+    const countEl = document.getElementById('all-count');
+    if (countEl) countEl.textContent = photosList.length;
+
+    const customAlbums = document.getElementById('custom-albums');
+    if (customAlbums) {
+      customAlbums.innerHTML = photosList.map((src, idx) => `
+        <div class="album-card" onclick="openEditorWithSrc('${src}')">
+          <div class="album-cover" style="background-image:url('${src}'); background-size:cover; background-position:center;"></div>
+          <span class="album-name">Снимок #${photosList.length - idx}</span>
+          <span class="album-count">Нажми для правки</span>
+        </div>
+      `).join('');
+    }
+  }
+
+  // 4. Очистка мусорных и битых картинок (убирает пустые квадраты и иконки Android)
+  function cleanJunkImages() {
+    document.querySelectorAll('img').forEach(img => {
+      img.onerror = () => (img.parentElement || img).style.display = 'none';
+      if (img.complete && (img.naturalWidth < 120 || img.naturalHeight < 120)) {
+        (img.parentElement || img).style.display = 'none';
+      }
+    });
+  }
+  setInterval(cleanJunkImages, 1500);
+
+  // 5. Открытие редактора
+  function openEditorWithLast() {
+    if (photosList.length > 0) {
+      openEditorWithSrc(photosList[0]);
+    } else {
+      alert('Сначала добавь фото через кнопку «Добавить (+ фото)»!');
+    }
+  }
+
+  function openEditorWithSrc(src) {
+    switchTab('editor');
+    rotationAngle = 0;
+    brightnessVal = 100;
+    currentFilter = 'none';
+    activeTool = '';
+    document.getElementById('sub-controls').innerHTML = '<span style="font-size:13px; color:#888;">Выбери инструмент ниже</span>';
+
+    const img = new Image();
+    img.onload = function() {
+      currentEditImg = img;
+      drawCanvas();
+    };
+    img.src = src;
+  }
+
+  function drawCanvas() {
+    if (!currentEditImg || !canvas) return;
+    const isRotated = rotationAngle % 180 !== 0;
+    canvas.width = isRotated ? currentEditImg.height : currentEditImg.width;
+    canvas.height = isRotated ? currentEditImg.width : currentEditImg.height;
+    canvas.style.maxWidth = '100%';
+    canvas.style.maxHeight = '55vh';
+
+    ctx.save();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.filter = `brightness(${brightnessVal}%) ${currentFilter}`;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((rotationAngle * Math.PI) / 180);
+    ctx.drawImage(currentEditImg, -currentEditImg.width / 2, -currentEditImg.height / 2);
+    ctx.restore();
+  }
+
+  // 6. Инструменты редактора: Поворот, Яркость, Фильтры, Кисть
+  function rotateImage() {
+    rotationAngle = (rotationAngle + 90) % 360;
+    drawCanvas();
+  }
+
+  function selectTool(tool) {
+    activeTool = tool;
+    const sub = document.getElementById('sub-controls');
+    if (tool === 'adjust') {
+      sub.innerHTML = `<input type="range" min="30" max="200" value="${brightnessVal}" style="width:80%;" oninput="brightnessVal=this.value; drawCanvas();">`;
+    } else if (tool === 'filter') {
+      sub.innerHTML = `
+        <button onclick="currentFilter='none'; drawCanvas();">Обычный</button>
+        <button onclick="currentFilter='grayscale(100%)'; drawCanvas();">Ч/Б</button>
+        <button onclick="currentFilter='sepia(80%)'; drawCanvas();">Ретро</button>
+        <button onclick="currentFilter='contrast(140%)'; drawCanvas();">Контраст</button>
+      `;
+    } else if (tool === 'draw') {
+      sub.innerHTML = '<span style="font-size:13px; color:#6750A4;">Проведи пальцем по фото, чтобы рисовать</span>';
+    }
+  }
+
+  // Рисование кистью пальцем по экрану
+  if (canvas) {
+    canvas.addEventListener('touchstart', e => {
+      if (activeTool !== 'draw') return;
+      isDrawing = true;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      ctx.beginPath();
+      ctx.moveTo((e.touches[0].clientX - rect.left) * scaleX, (e.touches[0].clientY - rect.top) * scaleY);
+    });
+    canvas.addEventListener('touchmove', e => {
+      if (!isDrawing || activeTool !== 'draw') return;
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      ctx.lineWidth = Math.max(5, canvas.width / 80);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#ff3b30';
+      ctx.lineTo((e.touches[0].clientX - rect.left) * scaleX, (e.touches[0].clientY - rect.top) * scaleY);
+      ctx.stroke();
+    }, { passive: false });
+    canvas.addEventListener('touchend', () => isDrawing = false);
+  }
+
+  // 7. Сохранение отредактированного фото
+  function saveEditedPhoto() {
+    if (!canvas) return;
+    const editedData = canvas.toDataURL('image/jpeg', 0.9);
+    photosList.unshift(editedData);
+    renderGallery();
+    switchTab('albums');
+    alert('Фото сохранено в «Сохраненные снимки»!');
+  }
+</script>
+</body>
+</html>
