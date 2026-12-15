@@ -1,4 +1,7 @@
 package com.oppo.gallery
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Home
 
 import android.Manifest
 import android.app.Activity
