@@ -41,4 +41,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("io.coil-kt:coil-compose:2.6.0")
+implementation("androidx.compose.material:material-icons-extended")
+
 }
