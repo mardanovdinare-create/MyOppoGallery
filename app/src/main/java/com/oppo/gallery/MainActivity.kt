@@ -254,4 +254,232 @@ fun OppoGalleryApp() {
     if (selectedFolder != null) {
         BackHandler { selectedFolder = null }
         val folderPhotos = photos.filter { it.folder == selectedFolder }
-        Scaffold(
+                Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(selectedFolder ?: "", fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { selectedFolder = null }) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = null)
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(folderPhotos.size) { idx ->
+                    AsyncImage(
+                        model = folderPhotos[idx].uri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                viewerList = folderPhotos
+                                viewerStartIndex = idx
+                            }
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    // ГЛАВНЫЙ ЭКРАН (ФОТО И АЛЬБОМЫ + ПОИСК)
+    val filteredPhotos = remember(photos, searchQuery) {
+        if (searchQuery.isBlank()) photos
+        else photos.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+            it.folder.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text("Фото") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Default.List, contentDescription = null) },
+                    label = { Text("Альбомы") }
+                )
+            }
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = if (selectedTab == 0) "Фото" else "Альбомы",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Время, места, названия...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (selectedTab == 0) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(filteredPhotos.size) { idx ->
+                        AsyncImage(
+                            model = filteredPhotos[idx].uri,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    viewerList = filteredPhotos
+                                    viewerStartIndex = idx
+                                }
+                        )
+                    }
+                }
+            } else {
+                val folders = remember(filteredPhotos) { filteredPhotos.groupBy { it.folder }.toList() }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(folders.size) { idx ->
+                        val (folderName, list) = folders[idx]
+                        Column(modifier = Modifier.clickable { selectedFolder = folderName }) {
+                            AsyncImage(
+                                model = list.first().uri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(folderName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                            Text("${list.size}", fontSize = 12.sp, color = Color.Gray)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ЭКРАН РЕДАКТОРА ФОТО (ПОВОРОТ, ЯРКОСТЬ, Ч/Б ФИЛЬТР, КИСТЬ)
+@Composable
+fun PhotoEditorScreen(
+    photo: PhotoItem,
+    onClose: () -> Unit,
+    onSaved: () -> Unit
+) {
+    val context = LocalContext.current
+    var rotation by remember { mutableStateOf(0f) }
+    var brightness by remember { mutableStateOf(0f) }
+    var isGrayscale by remember { mutableStateOf(false) }
+    var isDrawMode by remember { mutableStateOf(false) }
+    val strokes = remember { mutableStateListOf<StrokeLine>() }
+    var currentPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+
+    val colorMatrix = remember(brightness, isGrayscale) {
+        ColorMatrix().apply {
+            if (isGrayscale) setToSaturation(0f)
+            val array = this.values
+            array[4] = brightness
+            array[9] = brightness
+            array[14] = brightness
+        }
+    }
+
+    Scaffold(
+        containerColor = Color.Black,
+        topBar = {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onClose) { Text("Закрыть", color = Color.White) }
+                Text("Редактор", color = Color.White, fontWeight = FontWeight.Bold)
+                Button(onClick = {
+                    saveBitmapToGallery(context, photo.uri, rotation, brightness, isGrayscale)
+                    Toast.makeText(context, "Сохранено в галерею!", Toast.LENGTH_SHORT).show()
+                    onSaved()
+                }) { Text("Сохранить") }
+            }
+        },
+        bottomBar = {
+            Column(modifier = Modifier.fillMaxWidth().background(Color(0xFF1C1C1E)).padding(16.dp)) {
+                Text("Яркость", color = Color.White, fontSize = 12.sp)
+                Slider(value = brightness, onValueChange = { brightness = it }, valueRange = -100f..100f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    TextButton(onClick = { rotation = (rotation + 90f) % 360f }) {
+                        Text("Поворот 90°", color = Color.White)
+                    }
+                    TextButton(onClick = { isGrayscale = !isGrayscale }) {
+                        Text(if (isGrayscale) "Цветное" else "Ч/Б фильтр", color = Color.White)
+                    }
+                    TextButton(onClick = { isDrawMode = !isDrawMode }) {
+                        Text(if (isDrawMode) "Кисть: ВКЛ" else "Кисть: ВЫКЛ", color = if (isDrawMode) Color.Red else Color.White)
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.Center
+        ) {
+            AsyncImage(
+                model = photo.uri,
+                contentDescription = null,
+                colorFilter = ColorFilter.colorMatrix(colorMatrix),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(rotationZ = rotation)
+            )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(isDrawMode) {
+                        if (!isDrawMode) return@pointerInput
+                        detectDragGestures(
+                            onDragStart = { offset -> currentPoints = listOf(offset) },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                currentPoints = currentPoints + change.position
+                            },
+                            onDragEnd = {
+                                if (currentPoints.isNotEmpty()) {
+                                    strokes.add(StrokeLine(currentPoints, android.graphics.Color.RED))
+                                    currentPoints = emptyList()
+                                }
+                            }
+
