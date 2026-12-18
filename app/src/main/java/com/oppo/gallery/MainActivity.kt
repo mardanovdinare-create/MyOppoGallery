@@ -6,6 +6,7 @@
 package com.oppo.gallery
 
 import android.Manifest
+import android.app.Activity
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -14,21 +15,26 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
+import android.graphics.RectF
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.Surface as AndroidSurface
 import android.widget.MediaController
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -48,6 +54,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
@@ -73,6 +80,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -218,6 +226,23 @@ private fun shareMediaItem(context: Context, item: MediaItem) {
     context.startActivity(Intent.createChooser(intent, "Поделиться"))
 }
 
+private fun requestDeleteMedia(
+    context: Context,
+    item: MediaItem,
+    intentSenderLauncher: (IntentSenderRequest) -> Unit,
+    onDeleted: () -> Unit
+) {
+    val resolver = context.contentResolver
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val pending = MediaStore.createDeleteRequest(resolver, listOf(item.uri))
+        intentSenderLauncher(IntentSenderRequest.Builder(pending.intentSender).build())
+    } else {
+        val removed = runCatching { resolver.delete(item.uri, null, null) > 0 }.getOrDefault(false)
+        if (removed) onDeleted()
+        else Toast.makeText(context, "Не удалось удалить", Toast.LENGTH_SHORT).show()
+    }
+}
+
 private suspend fun trimVideoToGallery(
     context: Context,
     sourceUri: Uri,
@@ -289,10 +314,125 @@ private suspend fun trimVideoToGallery(
     ok
 }
 
+private suspend fun exportVideoWithTrimAndOverlay(
+    context: Context,
+    sourceUri: Uri,
+    startMs: Long,
+    endMs: Long,
+    overlayUri: Uri?,
+    overlayCenterNorm: Offset,
+    overlayScale: Float
+): Boolean = withContext(Dispatchers.IO) {
+    if (overlayUri == null) return@withContext trimVideoToGallery(context, sourceUri, startMs, endMs)
+    if (endMs <= startMs + 300L) return@withContext false
+    val overlayBmp = loadBitmapSampled(context, overlayUri, 720) ?: return@withContext false
+    val retriever = MediaMetadataRetriever()
+    runCatching { retriever.setDataSource(context, sourceUri) }
+    val rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 720
+    val rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 1280
+    val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+    retriever.release()
+    val outW = ((if (rot == 90 || rot == 270) rawH else rawW).coerceIn(320, 1280) / 16) * 16
+    val outH = ((if (rot == 90 || rot == 270) rawW else rawH).coerceIn(320, 1280) / 16) * 16
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, "edit_${System.currentTimeMillis()}.mp4")
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/MyOppoGallery")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+    }
+    val targetUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext false
+    val ok = runCatching {
+        val pfd = resolver.openFileDescriptor(targetUri, "w") ?: return@runCatching false
+        pfd.use { descriptor ->
+            val encFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, outW, outH).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, 24)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            }
+            val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            encoder.configure(encFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val inputSurface: AndroidSurface = encoder.createInputSurface()
+            encoder.start()
+            val muxer = MediaMuxer(descriptor.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            var videoTrack = -1
+            var muxerStarted = false
+            val bufInfo = MediaCodec.BufferInfo()
+            val frameRetriever = MediaMetadataRetriever()
+            frameRetriever.setDataSource(context, sourceUri)
+            var tMs = startMs
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            while (tMs <= endMs) {
+                val frame = frameRetriever.getFrameAtTime(tMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                val canvas = inputSurface.lockCanvas(null)
+                canvas.drawColor(android.graphics.Color.BLACK)
+                if (frame != null) {
+                    val s = minOf(outW.toFloat() / frame.width, outH.toFloat() / frame.height)
+                    val dw = frame.width * s
+                    val dh = frame.height * s
+                    canvas.drawBitmap(frame, null, RectF((outW - dw) / 2f, (outH - dh) / 2f, (outW + dw) / 2f, (outH + dh) / 2f), paint)
+                    frame.recycle()
+                }
+                val ow = outW * overlayScale
+                val oh = ow * (overlayBmp.height.toFloat() / overlayBmp.width.coerceAtLeast(1))
+                val cx = outW * overlayCenterNorm.x
+                val cy = outH * overlayCenterNorm.y
+                canvas.drawBitmap(overlayBmp, null, RectF(cx - ow / 2f, cy - oh / 2f, cx + ow / 2f, cy + oh / 2f), paint)
+                inputSurface.unlockCanvasAndPost(canvas)
+                while (true) {
+                    val idx = encoder.dequeueOutputBuffer(bufInfo, 10_000L)
+                    if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        videoTrack = muxer.addTrack(encoder.outputFormat)
+                        muxer.start()
+                        muxerStarted = true
+                    } else if (idx >= 0) {
+                        val outBuf = encoder.getOutputBuffer(idx)
+                        if (muxerStarted && outBuf != null && bufInfo.size > 0 && (bufInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                            bufInfo.presentationTimeUs = (tMs - startMs) * 1000L
+                            muxer.writeSampleData(videoTrack, outBuf, bufInfo)
+                        }
+                        encoder.releaseOutputBuffer(idx, false)
+                    } else break
+                }
+                tMs += 42L
+            }
+            encoder.signalEndOfInputStream()
+            while (true) {
+                val idx = encoder.dequeueOutputBuffer(bufInfo, 10_000L)
+                if (idx >= 0) {
+                    val outBuf = encoder.getOutputBuffer(idx)
+                    if (muxerStarted && outBuf != null && bufInfo.size > 0 && (bufInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                        muxer.writeSampleData(videoTrack, outBuf, bufInfo)
+                    }
+                    encoder.releaseOutputBuffer(idx, false)
+                    if ((bufInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break
+                } else break
+            }
+            frameRetriever.release()
+            encoder.stop()
+            encoder.release()
+            inputSurface.release()
+            if (muxerStarted) muxer.stop()
+            muxer.release()
+            true
+        }
+    }.getOrDefault(false)
+    overlayBmp.recycle()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (ok) resolver.update(targetUri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+        else resolver.delete(targetUri, null, null)
+    }
+    ok
+}
+
 private fun formatDuration(durationMs: Long): String {
     val totalSec = durationMs / 1000L
     return String.format(Locale.getDefault(), "%d:%02d", totalSec / 60L, totalSec % 60L)
 }
+
 @Composable
 fun GalleryApp() {
     val context = LocalContext.current
@@ -452,6 +592,22 @@ private fun MediaViewerScreen(item: MediaItem, onClose: () -> Unit, onSaved: () 
     var videoEditMode by remember { mutableStateOf(false) }
     val safeDuration = remember(item.durationMs) { item.durationMs.coerceAtLeast(1000L).toFloat() }
     var trimRange by remember(item.uri, safeDuration) { mutableStateOf(0f..safeDuration) }
+    var overlayUri by remember { mutableStateOf<Uri?>(null) }
+    var overlayNorm by remember { mutableStateOf(Offset(0.5f, 0.35f)) }
+    var overlayScale by remember { mutableFloatStateOf(0.32f) }
+    val overlayBmp by produceState<Bitmap?>(initialValue = null, overlayUri) {
+        value = overlayUri?.let { loadBitmapSampled(context, it, 640) }
+    }
+    val pickOverlayLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) overlayUri = uri
+    }
+    val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            Toast.makeText(context, "Удалено", Toast.LENGTH_SHORT).show()
+            onSaved()
+            onClose()
+        }
+    }
     val fullBitmap by produceState<Bitmap?>(initialValue = null, item.uri, item.isVideo) {
         value = if (item.isVideo) null else loadBitmapSampled(context, item.uri, 1600)
     }
@@ -471,6 +627,36 @@ private fun MediaViewerScreen(item: MediaItem, onClose: () -> Unit, onSaved: () 
                 },
                 modifier = Modifier.fillMaxSize().align(Alignment.Center)
             )
+            if (overlayBmp != null) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                    val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                    val imgW = maxWidth * overlayScale
+                    Image(
+                        bitmap = overlayBmp!!.asImageBitmap(),
+                        contentDescription = "Фото поверх видео",
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    ((overlayNorm.x - overlayScale / 2f) * wPx).toInt(),
+                                    ((overlayNorm.y - overlayScale / 2f) * hPx).toInt()
+                                )
+                            }
+                            .width(imgW)
+                            .pointerInput(videoEditMode) {
+                                if (videoEditMode) {
+                                    detectDragGestures { change, drag ->
+                                        change.consume()
+                                        overlayNorm = Offset(
+                                            (overlayNorm.x + drag.x / wPx).coerceIn(0.1f, 0.9f),
+                                            (overlayNorm.y + drag.y / hPx).coerceIn(0.1f, 0.9f)
+                                        )
+                                    }
+                                }
+                            }
+                    )
+                }
+            }
         } else {
             Box(
                 modifier = Modifier
@@ -534,6 +720,20 @@ private fun MediaViewerScreen(item: MediaItem, onClose: () -> Unit, onSaved: () 
                 IconButton(onClick = { shareMediaItem(context, item) }) {
                     Icon(Icons.Default.Share, contentDescription = "Поделиться", tint = Color.White)
                 }
+                IconButton(onClick = {
+                    requestDeleteMedia(
+                        context = context,
+                        item = item,
+                        intentSenderLauncher = { deleteLauncher.launch(it) },
+                        onDeleted = {
+                            Toast.makeText(context, "Удалено", Toast.LENGTH_SHORT).show()
+                            onSaved()
+                            onClose()
+                        }
+                    )
+                }) {
+                    Icon(Icons.Default.Delete, contentDescription = "Удалить", tint = Color.White)
+                }
                 if (!item.isVideo && drawMode) {
                     TextButton(onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }) { Text("Отмена", color = Color.White) }
                     TextButton(onClick = {
@@ -547,8 +747,11 @@ private fun MediaViewerScreen(item: MediaItem, onClose: () -> Unit, onSaved: () 
                 if (item.isVideo && videoEditMode) {
                     TextButton(onClick = {
                         scope.launch {
-                            val saved = trimVideoToGallery(context, item.uri, trimRange.start.toLong(), trimRange.endInclusive.toLong())
-                            Toast.makeText(context, if (saved) "Сохранено в Movies/MyOppoGallery" else "Ошибка обрезки", Toast.LENGTH_SHORT).show()
+                            val saved = exportVideoWithTrimAndOverlay(
+                                context, item.uri, trimRange.start.toLong(), trimRange.endInclusive.toLong(),
+                                overlayUri, overlayNorm, overlayScale
+                            )
+                            Toast.makeText(context, if (saved) "Сохранено в Movies/MyOppoGallery" else "Ошибка сохранения", Toast.LENGTH_SHORT).show()
                             if (saved) { videoEditMode = false; onSaved() }
                         }
                     }) { Text("Сохранить", color = Color(0xFF64D2FF)) }
@@ -598,8 +801,18 @@ private fun MediaViewerScreen(item: MediaItem, onClose: () -> Unit, onSaved: () 
             ) {
                 Text("${formatDuration(trimRange.start.toLong())} — ${formatDuration(trimRange.endInclusive.toLong())}", color = Color.White, fontSize = 14.sp)
                 RangeSlider(value = trimRange, onValueChange = { trimRange = it }, valueRange = 0f..safeDuration, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { pickOverlayLauncher.launch("image/*") }) {
+                        Text(if (overlayUri == null) "+ Фото" else "Заменить фото", color = Color(0xFF64D2FF))
+                    }
+                    if (overlayUri != null) {
+                        Slider(value = overlayScale, onValueChange = { overlayScale = it }, valueRange = 0.15f..0.75f, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { overlayUri = null }) { Text("Убрать", color = Color.White) }
+                    }
+                }
             }
         }
     }
 }
 
+        
