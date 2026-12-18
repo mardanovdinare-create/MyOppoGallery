@@ -1,560 +1,353 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>MyOppoGallery</title>
   <style>
-    :root {
-      --bg-color: #ffffff;
-      --surface-color: #f2f3f5;
-      --text-main: #111111;
-      --text-secondary: #888888;
-      --accent-blue: #0066ff;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      -webkit-tap-highlight-color: transparent;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
-      background-color: var(--bg-color);
-      color: var(--text-main);
-      padding-bottom: 85px;
-      overflow-x: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #ffffff;
+      color: #111111;
+      padding-bottom: 84px;
     }
-
-    /* Шапка и поиск */
     header {
-      padding: 16px 16px 10px;
       position: sticky;
       top: 0;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(10px);
       z-index: 10;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      padding: 14px 16px 10px;
     }
-
-    h1 {
-      font-size: 26px;
-      font-weight: 700;
-      margin-bottom: 12px;
-    }
-
-    .search-box {
+    .top-row {
       display: flex;
       align-items: center;
-      background-color: var(--surface-color);
-      border-radius: 20px;
-      padding: 10px 14px;
-      gap: 8px;
+      justify-content: space-between;
+      margin-bottom: 10px;
     }
-
-    .search-box input {
+    h1 { font-size: 28px; font-weight: 800; }
+    .add-btn {
+      background: #e8e0f5;
+      color: #211047;
       border: none;
-      background: transparent;
-      outline: none;
-      width: 100%;
+      border-radius: 999px;
+      padding: 8px 14px;
       font-size: 14px;
-      color: var(--text-main);
-    }
-
-    /* Экраны (вкладки) */
-    .tab-screen { display: none; }
-    .tab-screen.active { display: block; }
-
-    /* Сетка альбомов и фото */
-    .section-title {
-      font-size: 16px;
       font-weight: 600;
-      padding: 16px 16px 10px;
+      cursor: pointer;
     }
-
-    .albums-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      padding: 0 16px;
+    .search {
+      width: 100%;
+      border: none;
+      border-radius: 999px;
+      background: #f1f2f4;
+      padding: 12px 16px;
+      font-size: 16px;
+      outline: none;
     }
-
-    .photos-grid {
+    .grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(3, 1fr);
       gap: 3px;
-      padding: 4px 0;
+      padding: 4px;
     }
-
-    .album-card {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
+    .tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: #eceef1;
+      overflow: hidden;
       cursor: pointer;
     }
-
-    .album-cover {
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      background-color: var(--surface-color);
-      border-radius: 14px;
-      overflow: hidden;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
-
-    .photo-tile {
-      width: 100%;
-      aspect-ratio: 1 / 1;
-      overflow: hidden;
-      background: var(--surface-color);
-      position: relative;
-      cursor: pointer;
-    }
-
-    .album-cover img, .photo-tile img {
+    .tile img, .tile video {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
     }
-
-    .album-name {
-      font-size: 13px;
-      font-weight: 500;
+    .video-badge {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+    }
+    .albums {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding: 12px 16px;
+    }
+    .album-card { cursor: pointer; }
+    .album-cover {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 16px;
+      background: #eceef1;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .album-cover img, .album-cover video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .album-title {
+      font-size: 14px;
+      font-weight: 700;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-
-    .album-count {
-      font-size: 11px;
-      color: var(--text-secondary);
+    .album-count { font-size: 12px; color: #666; }
+    .empty {
+      padding: 48px 24px;
+      text-align: center;
+      color: #555;
+      line-height: 1.5;
     }
-
-    /* Плавающая кнопка "+" */
-    .fab {
+    nav {
       position: fixed;
-      right: 20px;
-      bottom: 84px;
-      width: 54px;
-      height: 54px;
-      border-radius: 50%;
-      background-color: var(--accent-blue);
-      color: white;
-      border: none;
-      box-shadow: 0 4px 12px rgba(0, 102, 255, 0.35);
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 72px;
+      background: #fff;
+      border-top: 1px solid #eee;
       display: flex;
+      justify-content: space-around;
       align-items: center;
-      justify-content: center;
-      font-size: 28px;
-      cursor: pointer;
-      z-index: 20;
+      z-index: 15;
     }
-
-    /* Экран РЕДАКТОРА в стиле OPPO */
-    #screen-editor {
-      position: fixed;
-      inset: 0;
-      background: #0d0d0d;
-      color: #fff;
-      z-index: 50;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    #screen-editor.active { display: flex; }
-
-    .editor-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 16px;
-    }
-
-    .editor-btn {
+    .nav-btn {
       background: none;
       border: none;
-      color: #fff;
-      font-size: 15px;
-      padding: 6px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #444;
       cursor: pointer;
     }
-    .editor-btn.save {
-      background: var(--accent-blue);
-      border-radius: 16px;
-      font-weight: 600;
-      padding: 6px 14px;
+    .nav-pill {
+      padding: 5px 22px;
+      border-radius: 999px;
+      font-size: 16px;
     }
+    .nav-btn.active .nav-pill { background: #e8e0f5; }
 
-    .canvas-wrap {
+    /* Полноэкранный просмотр */
+    .viewer {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #000;
+      display: none;
+      flex-direction: column;
+    }
+    .viewer.open { display: flex; }
+    .viewer-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 3;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px;
+    }
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      min-width: 42px;
+      height: 42px;
+      padding: 0 12px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .viewer-stage {
       flex: 1;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      padding: 10px;
+      touch-action: none;
+      position: relative;
     }
-
-    canvas {
+    #viewerImg {
       max-width: 100%;
       max-height: 100%;
-      border-radius: 8px;
+      transform-origin: center center;
+      transition: transform 0.12s ease-out;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    #viewerVideo {
+      max-width: 100%;
+      max-height: 100%;
+    }
+    #drawCanvas {
+      position: absolute;
+      display: none;
       touch-action: none;
     }
-
-    .editor-controls {
-      background: #171717;
-      padding: 14px 16px 24px;
-      border-top-left-radius: 20px;
-      border-top-right-radius: 20px;
-    }
-
-    .sub-controls {
+    .viewer-bottom {
+      position: absolute;
+      bottom: 18px;
+      left: 12px;
+      right: 12px;
+      z-index: 3;
       display: flex;
       justify-content: center;
-      gap: 10px;
-      margin-bottom: 14px;
-      min-height: 36px;
       align-items: center;
+      gap: 8px;
       flex-wrap: wrap;
     }
-
-    .chip {
-      background: #2a2a2a;
-      color: #ddd;
-      border: none;
-      padding: 6px 12px;
-      border-radius: 14px;
-      font-size: 12px;
-      cursor: pointer;
-    }
-
-    input[type="range"] { width: 80%; accent-color: var(--accent-blue); }
-
-    .editor-tools {
-      display: flex;
-      justify-content: space-around;
-    }
-
-    .tool-btn {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      background: none;
-      border: none;
-      color: #aaa;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    .tool-btn.active { color: #fff; }
-    .tool-circle {
-      width: 42px;
-      height: 42px;
+    .color-dot {
+      width: 28px;
+      height: 28px;
       border-radius: 50%;
-      background: #262626;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 16px;
-    }
-    .tool-btn.active .tool-circle { background: var(--accent-blue); }
-
-    /* Нижняя навигация */
-    .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 64px;
-      background: rgba(255, 255, 255, 0.96);
-      border-top: 1px solid #eeeeee;
-      display: flex;
-      justify-content: space-around;
-      align-items: center;
-      z-index: 30;
-    }
-
-    .nav-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      color: var(--text-secondary);
-      font-size: 11px;
-      background: none;
-      border: none;
+      border: 2px solid #fff;
       cursor: pointer;
     }
-    .nav-item.active { color: var(--accent-blue); font-weight: 600; }
+    .color-dot.selected { transform: scale(1.2); box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
+  <header>
+    <div class="top-row">
+      <h1 id="pageTitle">Фото</h1>
+      <button class="add-btn" id="pickBtn">+ Добавить</button>
+      <input id="fileInput" type="file" accept="image/*,video/*" multiple class="hidden" />
+    </div>
+    <input id="searchInput" class="search" type="search" placeholder="Время, места, названия..." />
+  </header>
 
-  <!-- ЭКРАН 1: ВСЕ ФОТО -->
-  <div id="screen-photos" class="tab-screen">
-    <header>
-      <h1>Фото</h1>
-    </header>
-    <div class="photos-grid" id="all-photos-grid"></div>
-  </div>
+  <main id="content"></main>
 
-  <!-- ЭКРАН 2: АЛЬБОМЫ -->
-  <div id="screen-albums" class="tab-screen active">
-    <header>
-      <h1>Альбомы</h1>
-      <div class="search-box">
-        <svg width="16" height="16" fill="none" stroke="#888" stroke-width="2" viewBox="0 0 24 24">
-          <circle cx="11" cy="11" r="8"></circle>
-          <path d="M21 21l-4.35-4.35"></path>
-        </svg>
-        <input type="text" id="search-input" placeholder="Поиск по названию...">
-      </div>
-    </header>
+  <nav>
+    <button class="nav-btn active" data-tab="photos">
+      <span class="nav-pill">🏠</span>
+      <span>Фото</span>
+    </button>
+    <button class="nav-btn" data-tab="albums">
+      <span class="nav-pill">☰</span>
+      <span>Альбомы</span>
+    </button>
+  </nav>
 
-    <div class="albums-grid">
-      <div class="album-card" onclick="switchTab('photos')">
-        <div class="album-cover" id="cover-all">
-          <svg width="28" height="28" fill="none" stroke="#aaa" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-        </div>
-        <span class="album-name">Все фото</span>
-        <span class="album-count" id="all-count">0</span>
-      </div>
-
-      <div class="album-card" onclick="document.getElementById('file-input').click()">
-        <div class="album-cover">
-          <svg width="28" height="28" fill="none" stroke="#aaa" stroke-width="1.5" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        </div>
-        <span class="album-name">Добавить</span>
-        <span class="album-count">+ фото</span>
-      </div>
-
-      <div class="album-card" onclick="openEditorWithLast()">
-        <div class="album-cover">
-          <svg width="28" height="28" fill="none" stroke="#aaa" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-        </div>
-        <span class="album-name">Правка</span>
-        <span class="album-count">Редактор</span>
+  <div class="viewer" id="viewer">
+    <div class="viewer-top">
+      <button class="icon-btn" id="closeViewer" title="Закрыть">✕</button>
+      <div style="display:flex; gap:8px;">
+        <button class="icon-btn" id="drawToggleBtn" title="Рисовать">✏️</button>
+        <button class="icon-btn hidden" id="undoBtn" title="Отменить штрих">↩️</button>
+        <button class="icon-btn hidden" id="saveDrawBtn" title="Сохранить">💾</button>
       </div>
     </div>
 
-    <div class="section-title">Сохраненные снимки</div>
-    <div class="albums-grid" id="custom-albums"></div>
-  </div>
-
-  <!-- ЭКРАН 3: РЕДАКТОР -->
-  <div id="screen-editor" class="tab-screen">
-    <div class="editor-top">
-      <button class="editor-btn" onclick="switchTab('albums')">Закрыть</button>
-      <span style="font-size: 14px; font-weight: 600;">Редактор</span>
-      <button class="editor-btn save" onclick="saveEditedPhoto()">Сохранить</button>
+    <div class="viewer-stage" id="stage">
+      <img id="viewerImg" alt="" />
+      <video id="viewerVideo" controls playsinline class="hidden"></video>
+      <canvas id="drawCanvas"></canvas>
     </div>
 
-    <div class="canvas-wrap">
-      <canvas id="editor-canvas"></canvas>
+    <div class="viewer-bottom" id="zoomControls">
+      <button class="icon-btn" id="zoomOutBtn">−</button>
+      <button class="icon-btn" id="zoomResetBtn">100%</button>
+      <button class="icon-btn" id="zoomInBtn">+</button>
     </div>
 
-    <div class="editor-controls">
-      <div class="sub-controls" id="sub-controls">
-        <span style="font-size:12px; color:#888;">Выберите инструмент ниже</span>
-      </div>
-
-      <div class="editor-tools">
-        <button class="tool-btn" onclick="rotateImage()">
-          <div class="tool-circle">↻</div>
-          <span>Поворот</span>
-        </button>
-        <button class="tool-btn" id="tool-adjust" onclick="selectTool('adjust')">
-          <div class="tool-circle">☀</div>
-          <span>Яркость</span>
-        </button>
-        <button class="tool-btn" id="tool-filter" onclick="selectTool('filter')">
-          <div class="tool-circle">✦</div>
-          <span>Фильтры</span>
-        </button>
-        <button class="tool-btn" id="tool-draw" onclick="selectTool('draw')">
-          <div class="tool-circle">✎</div>
-          <span>Кисть</span>
-        </button>
-      </div>
+    <div class="viewer-bottom hidden" id="drawControls">
+      <button class="color-dot selected" data-color="#ff3b30" style="background:#ff3b30"></button>
+      <button class="color-dot" data-color="#ffcc00" style="background:#ffcc00"></button>
+      <button class="color-dot" data-color="#34c759" style="background:#34c759"></button>
+      <button class="color-dot" data-color="#0a84ff" style="background:#0a84ff"></button>
+      <button class="color-dot" data-color="#ffffff" style="background:#ffffff"></button>
+      <input id="brushSize" type="range" min="2" max="24" value="6" style="width:90px" />
     </div>
   </div>
 
-  <!-- Скрытый input и кнопка "+" -->
-  <input type="file" id="file-input" accept="image/*" multiple hidden>
-<script>
-  let photosList = [];
-  let currentEditImg = null;
-  let rotationAngle = 0;
-  let brightnessVal = 100;
-  let currentFilter = 'none';
-  let isDrawing = false;
-  let activeTool = '';
+  <script>
+    const items = [];
+    let currentTab = 'photos';
+    let selectedAlbum = null;
+    let activeItem = null;
 
-  const canvas = document.getElementById('editor-canvas');
-  const ctx = canvas ? canvas.getContext('2d') : null;
+    let scale = 1, tx = 0, ty = 0;
+    let pinchStartDist = 0, pinchStartScale = 1;
+    let dragging = false, dragStartX = 0, dragStartY = 0;
 
-  // 1. Переключение вкладок (Фото, Альбомы, Редактор)
-  function switchTab(tabName) {
-    document.querySelectorAll('.tab-screen').forEach(el => {
-      el.style.display = 'none';
-      el.classList.remove('active');
-    });
-    const target = document.getElementById('screen-' + tabName);
-    if (target) {
-      target.style.display = 'block';
-      target.classList.add('active');
-    }
-  }
+    let drawMode = false;
+    let strokes = [];
+    let currentStroke = null;
+    let brushColor = '#ff3b30';
 
-  // 2. Загрузка новых фото через кнопку "Добавить (+ фото)"
-  const fileInput = document.getElementById('file-input');
-  if (fileInput) {
-    fileInput.addEventListener('change', function(e) {
-      const files = Array.from(e.target.files);
-      files.forEach(file => {
-        const reader = new FileReader();
-        reader.onload = function(ev) {
-          photosList.unshift(ev.target.result);
-          renderGallery();
-        };
-        reader.readAsDataURL(file);
-      });
-    });
-  }
+    const content = document.getElementById('content');
+    const pageTitle = document.getElementById('pageTitle');
+    const searchInput = document.getElementById('searchInput');
+    const fileInput = document.getElementById('fileInput');
+    const viewer = document.getElementById('viewer');
+    const viewerImg = document.getElementById('viewerImg');
+    const viewerVideo = document.getElementById('viewerVideo');
+    const drawCanvas = document.getElementById('drawCanvas');
+    const ctx = drawCanvas.getContext('2d');
+    const zoomControls = document.getElementById('zoomControls');
+    const drawControls = document.getElementById('drawControls');
+    const drawToggleBtn = document.getElementById('drawToggleBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const saveDrawBtn = document.getElementById('saveDrawBtn');
+    const zoomResetBtn = document.getElementById('zoomResetBtn');
+    const brushSize = document.getElementById('brushSize');
 
-  // 3. Отрисовка галереи и обновление счётчика
-  function renderGallery() {
-    const countEl = document.getElementById('all-count');
-    if (countEl) countEl.textContent = photosList.length;
+    document.getElementById('pickBtn').onclick = () => fileInput.click();
 
-    const customAlbums = document.getElementById('custom-albums');
-    if (customAlbums) {
-      customAlbums.innerHTML = photosList.map((src, idx) => `
-        <div class="album-card" onclick="openEditorWithSrc('${src}')">
-          <div class="album-cover" style="background-image:url('${src}'); background-size:cover; background-position:center;"></div>
-          <span class="album-name">Снимок #${photosList.length - idx}</span>
-          <span class="album-count">Нажми для правки</span>
-        </div>
-      `).join('');
-    }
-  }
-
-  // 4. Очистка мусорных и битых картинок (убирает пустые квадраты и иконки Android)
-  function cleanJunkImages() {
-    document.querySelectorAll('img').forEach(img => {
-      img.onerror = () => (img.parentElement || img).style.display = 'none';
-      if (img.complete && (img.naturalWidth < 120 || img.naturalHeight < 120)) {
-        (img.parentElement || img).style.display = 'none';
+    fileInput.onchange = (e) => {
+      for (const file of e.target.files) {
+        const isVideo = file.type.startsWith('video/');
+        const url = URL.createObjectURL(file);
+        const folder = file.webkitRelativePath
+          ? file.webkitRelativePath.split('/')[0]
+          : (isVideo ? 'Видео' : 'Фото');
+        items.unshift({
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()),
+          name: file.name,
+          album: folder,
+          isVideo,
+          url
+        });
       }
-    });
-  }
-  setInterval(cleanJunkImages, 1500);
-
-  // 5. Открытие редактора
-  function openEditorWithLast() {
-    if (photosList.length > 0) {
-      openEditorWithSrc(photosList[0]);
-    } else {
-      alert('Сначала добавь фото через кнопку «Добавить (+ фото)»!');
-    }
-  }
-
-  function openEditorWithSrc(src) {
-    switchTab('editor');
-    rotationAngle = 0;
-    brightnessVal = 100;
-    currentFilter = 'none';
-    activeTool = '';
-    document.getElementById('sub-controls').innerHTML = '<span style="font-size:13px; color:#888;">Выбери инструмент ниже</span>';
-
-    const img = new Image();
-    img.onload = function() {
-      currentEditImg = img;
-      drawCanvas();
+      fileInput.value = '';
+      render();
     };
-    img.src = src;
-  }
 
-  function drawCanvas() {
-    if (!currentEditImg || !canvas) return;
-    const isRotated = rotationAngle % 180 !== 0;
-    canvas.width = isRotated ? currentEditImg.height : currentEditImg.width;
-    canvas.height = isRotated ? currentEditImg.width : currentEditImg.height;
-    canvas.style.maxWidth = '100%';
-    canvas.style.maxHeight = '55vh';
+    searchInput.oninput = render;
 
-    ctx.save();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.filter = `brightness(${brightnessVal}%) ${currentFilter}`;
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate((rotationAngle * Math.PI) / 180);
-    ctx.drawImage(currentEditImg, -currentEditImg.width / 2, -currentEditImg.height / 2);
-    ctx.restore();
-  }
-
-  // 6. Инструменты редактора: Поворот, Яркость, Фильтры, Кисть
-  function rotateImage() {
-    rotationAngle = (rotationAngle + 90) % 360;
-    drawCanvas();
-  }
-
-  function selectTool(tool) {
-    activeTool = tool;
-    const sub = document.getElementById('sub-controls');
-    if (tool === 'adjust') {
-      sub.innerHTML = `<input type="range" min="30" max="200" value="${brightnessVal}" style="width:80%;" oninput="brightnessVal=this.value; drawCanvas();">`;
-    } else if (tool === 'filter') {
-      sub.innerHTML = `
-        <button onclick="currentFilter='none'; drawCanvas();">Обычный</button>
-        <button onclick="currentFilter='grayscale(100%)'; drawCanvas();">Ч/Б</button>
-        <button onclick="currentFilter='sepia(80%)'; drawCanvas();">Ретро</button>
-        <button onclick="currentFilter='contrast(140%)'; drawCanvas();">Контраст</button>
-      `;
-    } else if (tool === 'draw') {
-      sub.innerHTML = '<span style="font-size:13px; color:#6750A4;">Проведи пальцем по фото, чтобы рисовать</span>';
-    }
-  }
-
-  // Рисование кистью пальцем по экрану
-  if (canvas) {
-    canvas.addEventListener('touchstart', e => {
-      if (activeTool !== 'draw') return;
-      isDrawing = true;
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-      ctx.beginPath();
-      ctx.moveTo((e.touches[0].clientX - rect.left) * scaleX, (e.touches[0].clientY - rect.top) * scaleY);
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.onclick = () => {
+        currentTab = btn.dataset.tab;
+        selectedAlbum = null;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+        render();
+      };
     });
-    canvas.addEventListener('touchmove', e => {
-      if (!isDrawing || activeTool !== 'draw') return;
-      e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-      ctx.lineWidth = Math.max(5, canvas.width / 80);
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#ff3b30';
-      ctx.lineTo((e.touches[0].clientX - rect.left) * scaleX, (e.touches[0].clientY - rect.top) * scaleY);
-      ctx.stroke();
-    }, { passive: false });
-    canvas.addEventListener('touchend', () => isDrawing = false);
-  }
 
-  // 7. Сохранение отредактированного фото
-  function saveEditedPhoto() {
-    if (!canvas) return;
-    const editedData = canvas.toDataURL('image/jpeg', 0.9);
-    photosList.unshift(editedData);
-    renderGallery();
-    switchTab('albums');
-    alert('Фото сохранено в «Сохраненные снимки»!');
-  }
-</script>
-</body>
-</html>
+    function render() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = items.filter(it =>
+        (!q || it.name.toLowerCase().includes(q) || it.album.toLowerCase().includes(q)) &&
+        (!selectedAlbum || it.album === selectedAlbum)
+      );
+
+      if (currentTab === 'albums' && !selectedAlbum) {
+
