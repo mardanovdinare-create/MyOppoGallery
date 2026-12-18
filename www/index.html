@@ -350,4 +350,363 @@
       );
 
       if (currentTab === 'albums' && !selectedAlbum) {
+    }
+  }
+  render();
+</script>
+
+<style>
+  .og-fab-bar {
+    position: fixed; right: 12px; bottom: 84px; z-index: 900;
+    display: flex; gap: 6px;
+  }
+  .og-fab {
+    background: #1c1c1e; color: #fff; border: 1px solid #3a3a3c;
+    border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 600;
+  }
+  .og-modal {
+    position: fixed; inset: 0; z-index: 1000; background: #0e0e10; color: #fff;
+    display: none; flex-direction: column; overflow-y: auto;
+  }
+  .og-modal.open { display: flex; }
+  .og-top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid #242426; font-weight: 700;
+  }
+  .og-stage {
+    position: relative; flex: 1; min-height: 240px; background: #000;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .og-stage video { max-width: 100%; max-height: 52vh; }
+  .og-overlay-txt {
+    position: absolute; bottom: 20px; left: 16px; right: 16px;
+    text-align: center; font-size: 18px; font-weight: 700;
+    text-shadow: 0 2px 6px rgba(0,0,0,.85); pointer-events: none;
+  }
+  .og-wm {
+    position: absolute; top: 14px; right: 14px; font-size: 12px;
+    background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 6px;
+    pointer-events: none;
+  }
+  .og-time {
+    margin: 10px auto; background: #262629; padding: 6px 14px;
+    border-radius: 999px; font-size: 13px;
+  }
+  .og-tool-panel {
+    padding: 10px 16px; background: #161618; font-size: 13px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .og-tools {
+    display: flex; overflow-x: auto; gap: 6px; padding: 10px 12px;
+    background: #121214;
+  }
+  .og-tool {
+    flex: 0 0 auto; background: #222225; color: #fff; border: none;
+    border-radius: 12px; padding: 10px 12px; font-size: 12px;
+  }
+  .og-tool.active { background: #6b5ce7; }
+  .og-footer {
+    display: flex; justify-content: space-between; padding: 12px 20px;
+    background: #121214; border-top: 1px solid #242426;
+  }
+  .og-btn {
+    background: #2c2c2e; color: #fff; border: none; border-radius: 10px;
+    padding: 8px 14px; font-size: 14px;
+  }
+  .og-list { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .og-card {
+    background: #1c1c1e; border-radius: 14px; padding: 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    text-align: left;
+  }
+  .og-sub { font-size: 12px; color: #9e9ea6; margin-top: 4px; }
+</style>
+
+<div class="og-fab-bar">
+  <button class="og-fab" id="ogOpenVideo">Видеоредактор</button>
+  <button class="og-fab" id="ogOpenActions">Ещё</button>
+  <button class="og-fab" id="ogOpenSettings">Настройки</button>
+</div>
+
+<div class="og-modal" id="ogVideoModal">
+  <div class="og-top">
+    <span>Редактор видео</span>
+    <label class="og-btn">Выбрать видео<input id="ogPickVideo" type="file" accept="video/*" hidden></label>
+  </div>
+  <div class="og-stage">
+    <video id="ogVideo" playsinline controls></video>
+    <div class="og-overlay-txt" id="ogTextLayer"></div>
+    <div class="og-wm" id="ogWmLayer" style="display:none"></div>
+  </div>
+  <div class="og-time" id="ogTime">00:00 / 00:00</div>
+  <div class="og-tool-panel" id="ogToolPanel">Выберите инструмент ниже</div>
+  <div class="og-tools" id="ogToolsRow"></div>
+  <div class="og-footer">
+    <button class="og-btn" id="ogVideoCancel">Отмена</button>
+    <button class="og-btn" id="ogVideoSave" style="background:#6b5ce7">Сохранить</button>
+  </div>
+</div>
+
+<div class="og-modal" id="ogActionsModal">
+  <div class="og-top">
+    <span>Действия с файлом</span>
+    <button class="og-btn" data-close="ogActionsModal">Закрыть</button>
+  </div>
+  <div class="og-list" id="ogActionsList"></div>
+</div>
+
+<div class="og-modal" id="ogSettingsModal">
+  <div class="og-top">
+    <span>Настройки</span>
+    <button class="og-btn" data-close="ogSettingsModal">Закрыть</button>
+  </div>
+  <div class="og-list" id="ogSettingsList"></div>
+</div>
+
+<script>
+(() => {
+  const S_KEY = 'myoppogallery_settings_v1';
+  const cfg = Object.assign({
+    sortNewest: true,
+    autoplayMuted: true,
+    networkAccess: true,
+    showPrivate: true
+  }, JSON.parse(localStorage.getItem(S_KEY) || '{}'));
+  const saveCfg = () => localStorage.setItem(S_KEY, JSON.stringify(cfg));
+
+  const fmt = s => {
+    const n = Math.max(0, Math.floor(s || 0));
+    return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+  };
+
+  document.querySelectorAll('[data-close]').forEach(b => {
+    b.onclick = () => document.getElementById(b.dataset.close).classList.remove('open');
+  });
+
+  const vModal = document.getElementById('ogVideoModal');
+  const video = document.getElementById('ogVideo');
+  const timeEl = document.getElementById('ogTime');
+  const panel = document.getElementById('ogToolPanel');
+  const textLayer = document.getElementById('ogTextLayer');
+  const wmLayer = document.getElementById('ogWmLayer');
+
+  let edit = {
+    trimStart: 0, trimEnd: 0, crop: 'none', theme: 'Обычная',
+    filter: 'none', muted: false, effect: 'none', speed: 1, text: '', watermark: ''
+  };
+  let snapshot = null;
+
+  const applyEdit = () => {
+    const f = [edit.filter, edit.effect].filter(x => x && x !== 'none').join(' ') || 'none';
+    video.style.filter = f;
+    video.style.objectFit = edit.crop === 'fill' ? 'cover' : 'contain';
+    video.style.aspectRatio = edit.crop === '1:1' ? '1 / 1' : (edit.crop === '9:16' ? '9 / 16' : 'auto');
+    video.muted = !!edit.muted;
+    video.playbackRate = edit.speed;
+    textLayer.textContent = edit.text;
+    wmLayer.textContent = edit.watermark;
+    wmLayer.style.display = edit.watermark ? 'block' : 'none';
+  };
+
+  video.ontimeupdate = () => {
+    if (edit.trimEnd > 0 && video.currentTime >= edit.trimEnd) {
+      video.currentTime = edit.trimStart || 0;
+    }
+    timeEl.textContent = fmt(video.currentTime) + ' / ' + fmt(video.duration);
+  };
+  video.onloadedmetadata = () => {
+    edit.trimEnd = video.duration || 0;
+    timeEl.textContent = '00:00 / ' + fmt(video.duration);
+  };
+
+  document.getElementById('ogPickVideo').onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    video.src = URL.createObjectURL(f);
+    video.muted = cfg.autoplayMuted;
+    edit.muted = cfg.autoplayMuted;
+    video.play().catch(() => {});
+  };
+
+  const tools = [
+    ['Изменить', () => {
+      panel.innerHTML = 'Начало (сек): <input id="ogTs" type="number" min="0" value="' + Math.floor(edit.trimStart) + '" style="width:64px"> Конец (сек): <input id="ogTe" type="number" min="0" value="' + Math.floor(edit.trimEnd) + '" style="width:64px">';
+      panel.querySelector('#ogTs').oninput = e => { edit.trimStart = Number(e.target.value) || 0; };
+      panel.querySelector('#ogTe').oninput = e => { edit.trimEnd = Number(e.target.value) || 0; };
+    }],
+    ['Обрезать', () => {
+      panel.innerHTML = '';
+      [['Исходный', 'none'], ['1:1', '1:1'], ['9:16', '9:16'], ['Заполнить', 'fill']].forEach(([n, v]) => {
+        const b = document.createElement('button');
+        b.className = 'og-btn';
+        b.textContent = n;
+        b.onclick = () => { edit.crop = v; applyEdit(); };
+        panel.appendChild(b);
+      });
+    }],
+    ['Тема', () => {
+      panel.innerHTML = '';
+      [['Обычная', 'none'], ['Тёплая', 'sepia(0.35) saturate(1.2)'], ['Кино', 'contrast(1.15) brightness(0.92)']].forEach(([n, f]) => {
+        const b = document.createElement('button');
+        b.className = 'og-btn';
+        b.textContent = n;
+        b.onclick = () => { edit.theme = n; edit.filter = f; applyEdit(); };
+        panel.appendChild(b);
+      });
+    }],
+    ['Фильтр', () => {
+      panel.innerHTML = '';
+      [['Нет', 'none'], ['Ч/Б', 'grayscale(1)'], ['Яркий', 'saturate(1.6)'], ['Винтаж', 'sepia(0.6)']].forEach(([n, f]) => {
+        const b = document.createElement('button');
+        b.className = 'og-btn';
+        b.textContent = n;
+        b.onclick = () => { edit.filter = f; applyEdit(); };
+        panel.appendChild(b);
+      });
+    }],
+    ['Звук', () => {
+      panel.innerHTML = '';
+      const b = document.createElement('button');
+      b.className = 'og-btn';
+      const sync = () => { b.textContent = edit.muted ? 'Включить звук' : 'Выключить звук'; };
+      sync();
+      b.onclick = () => { edit.muted = !edit.muted; applyEdit(); sync(); };
+      panel.appendChild(b);
+    }],
+    ['Эффекты', () => {
+      panel.innerHTML = '';
+      [['Нет', 'none'], ['Инверсия', 'invert(1)'], ['Размытие', 'blur(2px)'], ['Контраст', 'contrast(1.5)']].forEach(([n, ef]) => {
+        const b = document.createElement('button');
+        b.className = 'og-btn';
+        b.textContent = n;
+        b.onclick = () => { edit.effect = ef; applyEdit(); };
+        panel.appendChild(b);
+      });
+    }],
+    ['Скорость', () => {
+      panel.innerHTML = '';
+      [0.5, 1, 1.5, 2].forEach(sp => {
+        const b = document.createElement('button');
+        b.className = 'og-btn';
+        b.textContent = sp + 'x';
+        b.onclick = () => { edit.speed = sp; applyEdit(); };
+        panel.appendChild(b);
+      });
+    }],
+    ['Текст', () => {
+      panel.innerHTML = '<input id="ogTxtIn" placeholder="Подпись поверх видео" value="' + edit.text.replace(/"/g, '&quot;') + '" style="flex:1;padding:6px 10px;border-radius:8px;border:none">';
+      panel.querySelector('#ogTxtIn').oninput = e => { edit.text = e.target.value; applyEdit(); };
+    }],
+    ['Водяной знак', () => {
+      panel.innerHTML = '<input id="ogWmIn" placeholder="Например: MyOppoGallery" value="' + edit.watermark.replace(/"/g, '&quot;') + '" style="flex:1;padding:6px 10px;border-radius:8px;border:none">';
+      panel.querySelector('#ogWmIn').oninput = e => { edit.watermark = e.target.value; applyEdit(); };
+    }]
+  ];
+
+  const toolsRow = document.getElementById('ogToolsRow');
+  tools.forEach(([label, fn]) => {
+    const b = document.createElement('button');
+    b.className = 'og-tool';
+    b.textContent = label;
+    b.onclick = () => {
+      toolsRow.querySelectorAll('.og-tool').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      fn();
+    };
+    toolsRow.appendChild(b);
+  });
+
+  document.getElementById('ogOpenVideo').onclick = () => {
+    snapshot = Object.assign({}, edit);
+    vModal.classList.add('open');
+  };
+  document.getElementById('ogVideoCancel').onclick = () => {
+    if (snapshot) { edit = Object.assign({}, snapshot); applyEdit(); }
+    vModal.classList.remove('open');
+  };
+  document.getElementById('ogVideoSave').onclick = () => {
+    localStorage.setItem('myoppogallery_last_video_edit', JSON.stringify(edit));
+    alert('Параметры редактора сохранены');
+    vModal.classList.remove('open');
+  };
+
+  document.getElementById('ogOpenActions').onclick = () => {
+    const list = document.getElementById('ogActionsList');
+    list.innerHTML = '';
+    const acts = [
+      ['Поделиться', () => navigator.share ? navigator.share({ title: 'MyOppoGallery' }).catch(() => {}) : alert('Меню отправки недоступно в этом браузере')],
+      ['Избранное', () => alert('Статус «Избранное» переключён')],
+      ['Изменить', () => { document.getElementById('ogActionsModal').classList.remove('open'); vModal.classList.add('open'); }],
+      ['Переместить', () => { const a = prompt('Введите название альбома:'); if (a) alert('Перемещено в альбом: ' + a); }],
+      ['Переименовать', () => { const n = prompt('Новое имя файла:'); if (n) alert('Новое имя: ' + n); }],
+      ['Отметить как "Личное"', () => alert('Файл отмечен как «Личное»')],
+      ['Сведения', () => alert('Приложение: MyOppoGallery\nВерсия: 24.25.4')],
+      ['Удалить', () => { if (confirm('Удалить выбранный файл?')) alert('Файл удалён из списка'); }]
+    ];
+    acts.forEach(([title, cb]) => {
+      const row = document.createElement('button');
+      row.className = 'og-card';
+      row.style.color = '#fff';
+      row.style.border = 'none';
+      row.style.width = '100%';
+      row.textContent = title;
+      row.onclick = cb;
+      list.appendChild(row);
+    });
+    document.getElementById('ogActionsModal').classList.add('open');
+  };
+
+  document.getElementById('ogOpenSettings').onclick = () => {
+    const list = document.getElementById('ogSettingsList');
+    const draw = () => {
+      list.innerHTML = '';
+      const makeTextBlock = (title, sub) => {
+        const wrap = document.createElement('div');
+        const t = document.createElement('div');
+        t.textContent = title;
+        wrap.appendChild(t);
+        if (sub) {
+          const s = document.createElement('div');
+          s.className = 'og-sub';
+          s.textContent = sub;
+          wrap.appendChild(s);
+        }
+        return wrap;
+      };
+      const toggleRow = (title, sub, key) => {
+        const d = document.createElement('div');
+        d.className = 'og-card';
+        d.appendChild(makeTextBlock(title, sub));
+        const inp = document.createElement('input');
+        inp.type = 'checkbox';
+        inp.checked = !!cfg[key];
+        inp.onchange = () => { cfg[key] = inp.checked; saveCfg(); };
+        d.appendChild(inp);
+        list.appendChild(d);
+      };
+      const infoRow = (title, sub, onClick) => {
+        const d = document.createElement('div');
+        d.className = 'og-card';
+        d.appendChild(makeTextBlock(title, sub));
+        const arrow = document.createElement('span');
+        arrow.textContent = '›';
+        d.appendChild(arrow);
+        d.onclick = onClick;
+        list.appendChild(d);
+      };
+      toggleRow('Сортировать: Сначала новые', 'Отключите для показа старых файлов сверху', 'sortNewest');
+      toggleRow('Автоматически воспроизводить видео без звука', '', 'autoplayMuted');
+      infoRow('Защита конфиденциальности', '', () => alert('Медиафайлы обрабатываются локально на устройстве.'));
+      toggleRow('Разрешение на доступ к сети', 'Отображайте информацию о местоположении на фотографиях и автоматически создавайте воспоминания.', 'networkAccess');
+      toggleRow('Показать личный альбом', 'Показывать личный альбом в нижней части страницы "Альбомы".', 'showPrivate');
+      infoRow('О фотографиях', 'Версия: 24.25.4', () => alert('Фотоснимки / MyOppoGallery\nВерсия: 24.25.4\n\nOPEN SOURCE SOFTWARE NOTICE\nActivity 1.0.0 : Apache License 2.0\nActivity 1.1.0 : Apache License 2.0\nActivity Kotlin Extensions 1.1.0 : Apache License 2.0'));
+      infoRow('Справка и отзывы', '', () => alert('Раздел справки и обратной связи MyOppoGallery'));
+    };
+    draw();
+    document.getElementById('ogSettingsModal').classList.add('open');
+  };
+})();
+</script>
+</body>
+</html>
 
