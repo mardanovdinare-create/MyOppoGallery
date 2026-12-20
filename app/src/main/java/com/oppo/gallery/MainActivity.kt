@@ -562,7 +562,7 @@ function moveToTrash(item) {
 
 function restoreItem(item) {
   item.deleted = false;
-  saveTrash();
+    saveTrash();
   render();
 }
 
@@ -581,7 +581,7 @@ emptyTrashBtn.onclick = () => {
   render();
 };
 
-    render();
-  </script>
+render();
+</script>
 </body>
 </html>
