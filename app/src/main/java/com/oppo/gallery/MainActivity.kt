@@ -524,6 +524,62 @@
         grid.appendChild(card);
       }
     }
+const TRASH_STORE = 'my_gallery_trash';
+
+function getSavedTrash() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(TRASH_STORE) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveTrash() {
+  const ids = items.filter((x) => x.deleted).map((x) => x.id ?? x.name);
+  localStorage.setItem(TRASH_STORE, JSON.stringify(ids));
+}
+
+const initialTrash = getSavedTrash();
+for (const item of items) {
+  if (initialTrash.has(item.id ?? item.name)) item.deleted = true;
+}
+
+tabGallery.onclick = () => {
+  currentTab = 'gallery';
+  render();
+};
+
+tabTrash.onclick = () => {
+  currentTab = 'trash';
+  render();
+};
+
+function moveToTrash(item) {
+  item.deleted = true;
+  saveTrash();
+  render();
+}
+
+function restoreItem(item) {
+  item.deleted = false;
+  saveTrash();
+  render();
+}
+
+function deleteForever(item) {
+  const i = items.indexOf(item);
+  if (i >= 0) items.splice(i, 1);
+  saveTrash();
+  render();
+}
+
+emptyTrashBtn.onclick = () => {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].deleted) items.splice(i, 1);
+  }
+  saveTrash();
+  render();
+};
 
     render();
   </script>
