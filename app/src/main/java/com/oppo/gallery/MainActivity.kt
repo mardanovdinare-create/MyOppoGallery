@@ -144,7 +144,7 @@
     <button id="tabGallery" class="active">Галерея (<span id="galleryCount">0</span>)</button>
     <button id="tabTrash">Корзина (<span id="trashCount">0</span>)</button>
     <label class="btn">
-      Добавить фото / видео
+      Добавить фото / видео/открыть корзину
       <input id="mediaInput" type="file" accept="image/*,video/*" multiple hidden />
     </label>
     <label class="btn">
